@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* Забороняємо прокрутку екрану */
+            /* Тимчасовий фон, якщо картинка ще не завантажилась */
+            background-color: #87CEEB; 
+            /* Шлях до твоєї картинки в репозиторії */
+            background-image: url('assets/village_pond.jpg'); 
+            background-size: cover;
+            background-position: center;
+            height: 100vh;
+            width: 100vw;
+            user-select: none; /* Забороняємо виділення тексту */
+            -webkit-user-select: none;
+        }
+
+        /* Панель гравця зверху */
+        #info-panel {
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            padding: 12px 20px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 14px;
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            border-bottom: 2px solid #4CAF50;
+            display: flex;
+            justify-content: space-between;
+            box-sizing: border-box;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        /* Стиль нашого поплавка */
+        #float {
+            width: 8px;
+            height: 35px;
+            /* Червоно-білий поплавок */
+            background: linear-gradient(to bottom, #ff3333 40%, #ffffff 40%, #ffffff 60%, #333333 60%);
+            border-radius: 4px;
+            position: absolute;
+            display: none; /* Спочатку схований */
+            transform: translate(-50%, -50%);
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+            transition: top 0.1s ease-in-out, left 0.1s ease-in-out;
+        }
+
+        /* Анімація клювання (смикання) */
+        @keyframes bite-animation {
+            0% { transform: translate(-50%, -50%); }
+            25% { transform: translate(-50%, -40%); }
+            50% { transform: translate(-50%, -60%); }
+            75% { transform: translate(-50%, -30%); }
+            100% { transform: translate(-50%, -50%); }
+        }
+
+        .biting {
+            animation: bite-animation 0.3s infinite;
+        }
+
+        /* Підказка по центру екрану */
+        #hint {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-family: sans-serif;
+            font-weight: bold;
+            pointer-events: none; /* Щоб не блокувало кліки */
+            transition: opacity 0.3s;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="info-panel">
+        <div>🎣 Рибалка: <b id="username">Гість</b></div>
+        <div>Сільський ставок</div>
+    </div>
+
+    <div id="hint">👇 Натисни на воду, щоб закинути вудку</div>
+
+    <div id="float"></div>
+
+    <audio id="bite-sound" src="assets/bite.mp3"></audio>
+
+    <script>
+        // Ініціалізація Telegram
+        const tg = window.Telegram.WebApp;
+        tg.expand(); // Розгортаємо на весь екран
+        tg.enableClosingConfirmation(); // Запитувати перед випадковим закриттям
+
+        // Отримуємо дані користувача
+        const user = tg.initDataUnsafe?.user;
+        let userId = 0;
+        
+        if (user) {
+            document.getElementById('username').innerText = user.first_name;
+            userId = user.id;
+        }
+
+        const floatElement = document.getElementById('float');
+        const hintElement = document.getElementById('hint');
+        const biteSound = document.getElementById('bite-sound');
+        
+        let isFishing = false; // Блокуємо повторні кліки під час риболовлі
+
+        // Обробка кліку по екрану (закидання вудки)
+        document.body.addEventListener('click', function(e) {
+            if (isFishing) return; // Якщо вже рибалимо — ігноруємо клік
+            
+            // Якщо клікнули по верхній панелі - ігноруємо
+            if (e.clientY < 50) return;
+
+            isFishing = true;
+            hintElement.style.opacity = '0'; // Ховаємо підказку
+
+            // Вібрація при закиданні
+            if (tg.HapticFeedback) {
+                tg.HapticFeedback.impactOccurred('medium');
+            }
+
+            // Ставимо поплавок у місце кліку
+            floatElement.style.display = 'block';
+            floatElement.style.left = e.clientX + 'px';
+            floatElement.style.top = e.clientY + 'px';
+            floatElement.classList.remove('biting');
+
+            // Імітація очікування клювання (від 2 до 4 секунд)
+            const waitTime = Math.floor(Math.random() * 2000) + 2000;
+
+            setTimeout(() => {
+                // Починається клювання
+                floatElement.classList.add('biting'); // Додаємо анімацію смикання
+                
+                // Вмикаємо звук (якщо браузер дозволить)
+                try {
+                    biteSound.currentTime = 0;
+                    biteSound.play();
+                } catch(err) {
+                    console.log("Звук заблоковано браузером");
+                }
+
+                // Сильна вібрація клювання
+                if (tg.HapticFeedback) {
+                    tg.HapticFeedback.notificationOccurred('success');
+                }
+
+                // Чекаємо 1.5 секунди, поки риба "смикає", і відправляємо дані боту
+                setTimeout(() => {
+                    const catchData = {
+                        action: "fish_caught",
+                        user_id: userId,
+                        location: "village_pond"
+                    };
+                    
+                    // Ця функція ПЕРЕДАЄ ДАНІ в твій Python код і ЗАКРИВАЄ вікно
+                    tg.sendData(JSON.stringify(catchData));
+                    
+                }, 1500);
+
+            }, waitTime);
+        });
+    </script>
+</body>
+</html>
